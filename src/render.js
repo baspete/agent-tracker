@@ -5,12 +5,12 @@ import { drawTinyText, tinyTextWidth, TINY_HEIGHT } from './font3x5.js';
 
 // Layout (relative to the content origin, which moves for pixel shift):
 //   left panel   x 0..78   large busy count, "BUSY" label
-//   divider      x 79
+//   gap          x 79..85  (no divider line)
 //   right panel  x 86..253 header, bar chart, minutes-ago labels at the bottom
 export const MARGIN = 1; // room for the +/-1px burn-in shift
 const CONTENT_W = WIDTH - 2 * MARGIN; // 254
 const LEFT_CX = 39;
-const DIVIDER_X = 79;
+const LEFT_W = 79; // left panel width; the chart starts at CHART_X
 export const CHART_X = 86;
 export const CHART_W = CONTENT_W - CHART_X; // 168
 const CONTENT_H = HEIGHT - 2 * MARGIN; // 62
@@ -26,7 +26,6 @@ export const LEVEL = Object.freeze({
   text: 10,
   label: 6,
   muted: 5,
-  divider: 2,
   baseline: 2,
   axisLabel: 5,
   onlineLine: 3,
@@ -87,11 +86,10 @@ export function renderFrame(fb, state, config, { now = Date.now() } = {}) {
 
   // Left: large busy count.
   drawBigNumber(fb, ox + LEFT_CX, oy + 1, status ? String(status.busy) : '--', {
-    maxWidth: DIVIDER_X - 4,
+    maxWidth: LEFT_W - 4,
     level: LEVEL.count,
   });
   fb.drawText(ox + LEFT_CX - Math.floor(textWidth('BUSY') / 2), oy + 53, 'BUSY', 1, LEVEL.label);
-  fb.fillRect(ox + DIVIDER_X, oy + 2, 1, CONTENT_H - 2, LEVEL.divider);
 
   // Right header.
   const X = ox + CHART_X;

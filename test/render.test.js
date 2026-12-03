@@ -147,7 +147,7 @@ test('large count is drawn at LEVEL.count with AA edges', () => {
 test('two- and three-digit counts stay inside the left panel', () => {
   for (const busy of [12, 88, 188]) {
     const fb = render(live(status(busy, 0, 0)));
-    const spill = region(fb, MARGIN + 79, 0, X, HEIGHT).filter((v) => v > LEVEL.divider);
+    const spill = region(fb, MARGIN + 79, 0, X, HEIGHT).filter((v) => v > 0);
     assert.equal(spill.length, 0, `busy=${busy}`);
   }
 });
@@ -348,4 +348,9 @@ test('BRIGHTNESS sets the day level; night never exceeds it', () => {
 test('nothing in the frame is drawn at full level 15', () => {
   const fb = render(live(status(7, 5, 2), Array(42).fill(7)));
   assert.ok(fb.buffer.every((v) => v < 15));
+});
+
+test('no divider between the count and the chart', () => {
+  const fb = render(live(status(7, 5, 2)));
+  assert.ok(region(fb, MARGIN + 76, 0, X, HEIGHT).every((v) => v === 0));
 });
