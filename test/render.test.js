@@ -229,11 +229,11 @@ const cfg40 = { ...config, samples: 40 };
 const { barW: bw40, xs: xs40 } = barLayout(40);
 const slotX = (i) => X + xs40[i];
 
-test('40 bars fit evenly: 4px bars, 1px gaps, flush with the header', () => {
-  assert.equal(CHART_W, 199);
+test('40 bars fit evenly: 3px bars, 1px gaps, flush with the header', () => {
+  assert.equal(CHART_W, 159);
   assert.equal(X + CHART_W, WIDTH - MARGIN, 'chart ends at the right margin');
-  assert.equal(bw40, 4);
-  assert.deepEqual(xs40, Array.from({ length: 40 }, (_, i) => i * 5));
+  assert.equal(bw40, 3);
+  assert.deepEqual(xs40, Array.from({ length: 40 }, (_, i) => i * 4));
   assert.equal(xs40[39] + bw40, CHART_W);
   // "20 ONLINE": the 5x7 "2" has ink in its first column ("1" does not)
   const fb = render(live(status(20, 0, 0), Array(40).fill(20)), cfg40);
@@ -263,7 +263,7 @@ test('x-axis labels read 20, 10 and 0 minutes for a 20-minute chart', () => {
   const y = MARGIN + AXIS_LABEL_Y;
   const exp = new Framebuffer();
   drawTinyText(exp, X, y, '20', LEVEL.axisLabel);
-  drawTinyText(exp, X + 99 - 3, y, '10', LEVEL.axisLabel);
+  drawTinyText(exp, X + 79 - 3, y, '10', LEVEL.axisLabel);
   drawTinyText(exp, X + CHART_W - 3, y, '0', LEVEL.axisLabel);
   assert.deepEqual(
     region(fb, X - 1, y, WIDTH, y + 5),

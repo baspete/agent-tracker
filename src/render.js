@@ -4,17 +4,17 @@ import { drawBigNumber } from './bigdigits.js';
 import { drawTinyText, tinyTextWidth, TINY_HEIGHT } from './font3x5.js';
 
 // Layout (relative to the content origin, which moves for pixel shift):
-//   left panel   x 0..47   large busy count, "BUSY" label
-//   gap          x 48..54
-//   right panel  x 55..253 header, bar chart, minutes-ago labels at the bottom
-// The right panel is 199px: 40 columns of a 4px bar + 1px gap, minus the
+//   left panel   x 0..87   large busy count, "BUSY" label
+//   gap          x 88..94
+//   right panel  x 95..253 header, bar chart, minutes-ago labels at the bottom
+// The right panel is 159px: 40 columns of a 3px bar + 1px gap, minus the
 // last gap, so the default 40 bars fit evenly and end flush with the header.
 export const MARGIN = 1; // room for the +/-1px burn-in shift
 const CONTENT_W = WIDTH - 2 * MARGIN; // 254
-export const CHART_W = 40 * 5 - 1; // 199
-export const CHART_X = CONTENT_W - CHART_W; // 55
-export const LEFT_W = CHART_X - 7; // 48: left panel width
-const LEFT_CX = LEFT_W / 2; // 24
+export const CHART_W = 40 * 4 - 1; // 159
+export const CHART_X = CONTENT_W - CHART_W; // 95
+export const LEFT_W = CHART_X - 7; // 88: left panel width
+const LEFT_CX = LEFT_W / 2; // 44
 const CONTENT_H = HEIGHT - 2 * MARGIN; // 62
 export const CHART_TOP = 10;
 export const AXIS_LABEL_Y = CONTENT_H - TINY_HEIGHT; // 57: tiny x-axis labels
@@ -81,7 +81,7 @@ export function chartScale(state, config) {
 
 // Bar positions across the chart width: uniform bars, the first starting at
 // x=0 and the last ending at CHART_W - 1. The width counts a trailing gap
-// (CHART_W + 1), so 40 samples give exact 5px steps (4px bar, 1px gap); other
+// (CHART_W + 1), so 40 samples give exact 4px steps (3px bar, 1px gap); other
 // SAMPLES values spread any leftover pixels over the gaps. Returns the bar
 // width and each bar's x offset.
 export function barLayout(samples) {
