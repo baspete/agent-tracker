@@ -1,21 +1,25 @@
 import { WIDTH, HEIGHT } from './framebuffer.js';
 import { CELL_WIDTH } from './font5x7.js';
 import { drawBigNumber } from './bigdigits.js';
+import { drawTinyText, tinyTextWidth, TINY_HEIGHT } from './font3x5.js';
 
 // Layout (relative to the content origin, which moves for pixel shift):
-//   left panel   x 0..78   large busy count, "BUSY" label
-//   divider      x 79
-//   right panel  x 86..253 header, bar chart down to the bottom row
+//   left panel   x 0..87   large busy count, "BUSY" label
+//   gap          x 88..94
+//   right panel  x 95..253 header, bar chart, minutes-ago labels at the bottom
+// The right panel is 159px: 40 columns of a 3px bar + 1px gap, minus the
+// last gap, so the default 40 bars fit evenly and end flush with the header.
 export const MARGIN = 1; // room for the +/-1px burn-in shift
 const CONTENT_W = WIDTH - 2 * MARGIN; // 254
-const LEFT_CX = 39;
-const DIVIDER_X = 79;
-export const CHART_X = 86;
-export const CHART_W = CONTENT_W - CHART_X; // 168
+export const CHART_W = 40 * 4 - 1; // 159
+export const CHART_X = CONTENT_W - CHART_W; // 95
+export const LEFT_W = CHART_X - 7; // 88: left panel width
+const LEFT_CX = LEFT_W / 2; // 44
 const CONTENT_H = HEIGHT - 2 * MARGIN; // 62
 export const CHART_TOP = 10;
-export const CHART_BASE = CONTENT_H - 2; // 60: lowest bar row; baseline below it
-const CHART_H = CHART_BASE - CHART_TOP + 1; // 51
+export const AXIS_LABEL_Y = CONTENT_H - TINY_HEIGHT; // 57: tiny x-axis labels
+export const CHART_BASE = AXIS_LABEL_Y - 3; // 54: lowest bar row; baseline below it
+const CHART_H = CHART_BASE - CHART_TOP + 1; // 45
 
 // Grey levels (0..15) before the panel's master contrast is applied. Nothing
 // uses full 15: the numbers were too glaring at that level.
@@ -24,8 +28,8 @@ export const LEVEL = Object.freeze({
   text: 10,
   label: 6,
   muted: 5,
-  divider: 2,
   baseline: 2,
+  axisLabel: 5,
   onlineLine: 3,
   bar: 8,
   newestBar: 11,
@@ -75,6 +79,20 @@ export function chartScale(state, config) {
   );
 }
 
+// Bar positions across the chart width: uniform bars, the first starting at
+// x=0 and the last ending at CHART_W - 1. The width counts a trailing gap
+// (CHART_W + 1), so 40 samples give exact 4px steps (3px bar, 1px gap); other
+// SAMPLES values spread any leftover pixels over the gaps. Returns the bar
+// width and each bar's x offset.
+export function barLayout(samples) {
+  const barW = Math.max(1, Math.floor((CHART_W + 1) / samples) - 1);
+  const span = CHART_W - barW;
+  const xs = Array.from({ length: samples }, (_, i) =>
+    samples === 1 ? span : Math.round((i * span) / (samples - 1))
+  );
+  return { barW, xs };
+}
+
 export function renderFrame(fb, state, config, { now = Date.now() } = {}) {
   fb.clear();
   const [dx, dy] = pixelShift(now, config.pixelShiftMinutes);
@@ -84,11 +102,10 @@ export function renderFrame(fb, state, config, { now = Date.now() } = {}) {
 
   // Left: large busy count.
   drawBigNumber(fb, ox + LEFT_CX, oy + 1, status ? String(status.busy) : '--', {
-    maxWidth: DIVIDER_X - 4,
+    maxWidth: LEFT_W - 2,
     level: LEVEL.count,
   });
   fb.drawText(ox + LEFT_CX - Math.floor(textWidth('BUSY') / 2), oy + 53, 'BUSY', 1, LEVEL.label);
-  fb.fillRect(ox + DIVIDER_X, oy + 2, 1, CONTENT_H - 2, LEVEL.divider);
 
   // Right header.
   const X = ox + CHART_X;
@@ -114,16 +131,28 @@ export function renderFrame(fb, state, config, { now = Date.now() } = {}) {
     drawCount(fb, queuedX, oy, queued, 'QUEUED');
   }
 
-  // Bar chart, newest on the right.
+  // Bar chart, newest on the right, spanning the full header width.
   const scale = chartScale(state, config);
   const samples = config.samples;
-  const colW = Math.max(1, Math.floor(CHART_W / samples));
-  const barW = Math.max(1, colW - 1);
-  const chartLeft = X + CHART_W - colW * samples;
+  const { barW, xs } = barLayout(samples);
   const base = oy + CHART_BASE;
   const history = state.history;
+  // Dashed online-count line first, so a bar that reaches it covers it.
+  if (status) {
+    const lineH = Math.round((status.online / scale) * CHART_H);
+    const y = base - lineH + 1;
+    for (let x = X; x < X + CHART_W; x += 4) {
+      fb.fillRect(x, y, 2, 1, LEVEL.onlineLine);
+    }
+  }
   for (let slot = 0; slot < samples; slot++) {
+    const x = X + xs[slot];
+    const slotEnd = X + (slot + 1 < samples ? xs[slot + 1] : CHART_W);
     const hi = history.length - samples + slot;
+    // A failed poll (null) leaves an empty slot with a gap in the baseline,
+    // so it reads differently from a busy count of zero.
+    if (hi >= 0 && history[hi] === null) continue;
+    fb.fillRect(x, base + 1, slotEnd - x, 1, LEVEL.baseline);
     if (hi < 0) continue;
     const h = Math.min(
       CHART_H,
@@ -131,18 +160,20 @@ export function renderFrame(fb, state, config, { now = Date.now() } = {}) {
     );
     if (h > 0) {
       const level = hi === history.length - 1 ? LEVEL.newestBar : LEVEL.bar;
-      fb.fillRect(chartLeft + slot * colW, base - h + 1, barW, h, level);
-    }
-  }
-  fb.fillRect(chartLeft, base + 1, colW * samples, 1, LEVEL.baseline);
-  if (status) {
-    const lineH = Math.round((status.online / scale) * CHART_H);
-    const y = base - lineH + 1;
-    for (let x = chartLeft; x < chartLeft + colW * samples; x += 4) {
-      fb.fillRect(x, y, 2, 1, LEVEL.onlineLine);
+      fb.fillRect(x, base - h + 1, barW, h, level);
     }
   }
 
+  // Minutes-ago labels: full span flush left, half centred, 0 flush right
+  // (under the newest bar).
+  const spanMin = (samples * config.pollIntervalSeconds) / 60;
+  const fmt = (m) => String(Math.round(m));
+  const labelY = oy + AXIS_LABEL_Y;
+  const mid = fmt(spanMin / 2);
+  const midX = X + Math.round((CHART_W - 1) / 2);
+  drawTinyText(fb, X, labelY, fmt(spanMin), LEVEL.axisLabel);
+  drawTinyText(fb, midX - Math.floor(tinyTextWidth(mid) / 2), labelY, mid, LEVEL.axisLabel);
+  drawTinyText(fb, X + CHART_W - tinyTextWidth('0'), labelY, '0', LEVEL.axisLabel);
 }
 
 // Master brightness (SSD1322 master contrast, 0..15) for this moment.

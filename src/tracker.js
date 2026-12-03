@@ -42,7 +42,24 @@ export function createTracker({
     lastError: null,
     consecutiveFailures: 0,
     lastSuccessAt: null,
+    lastSlotAt: null,
   };
+
+  // History is one slot per poll interval, newest last: a busy count, or null
+  // for a failed poll. A longer gap (backoff after failures) fills the missed
+  // slots with null, so the chart's time axis stays accurate.
+  function pushSlot(value) {
+    const t = now();
+    let slots = 1;
+    if (state.lastSlotAt != null) {
+      slots = Math.max(1, Math.round((t - state.lastSlotAt) / intervalMs));
+    }
+    slots = Math.min(slots, config.samples);
+    for (let i = 1; i < slots; i++) state.history.push(null);
+    state.history.push(value);
+    state.lastSlotAt = t;
+    while (state.history.length > config.samples) state.history.shift();
+  }
 
   let brightness = null;
 
@@ -87,8 +104,7 @@ export function createTracker({
       }
       state.status = status;
       state.lastValue = value;
-      state.history.push(value);
-      while (state.history.length > config.samples) state.history.shift();
+      pushSlot(value);
       state.lastError = null;
       state.consecutiveFailures = 0;
       state.lastSuccessAt = now();
@@ -99,6 +115,7 @@ export function createTracker({
       if (!(err instanceof DevOpsError)) throw err;
       state.lastError = err;
       state.consecutiveFailures += 1;
+      pushSlot(null);
       delay = Math.min(
         intervalMs * 2 ** (state.consecutiveFailures - 1),
         MAX_BACKOFF_MS

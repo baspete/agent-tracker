@@ -16,7 +16,7 @@ test('defaults are applied', () => {
   assert.equal(c.pat, 'sekret-pat-value');
   assert.equal(c.pollIntervalSeconds, 30);
   assert.equal(c.requestTimeoutSeconds, 10);
-  assert.equal(c.samples, 42);
+  assert.equal(c.samples, 40);
   assert.equal(c.scaleMax, null);
   assert.equal(c.pixelShiftMinutes, 5);
   assert.equal(c.nightStartHour, 22);

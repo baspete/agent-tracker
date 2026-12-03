@@ -69,7 +69,8 @@ export function loadConfig(env = process.env) {
     60,
     problems
   );
-  const samples = parseIntOpt('SAMPLES', env.SAMPLES, 42, 1, 84, problems);
+  // 40 samples at the default 30s poll = a 20-minute chart.
+  const samples = parseIntOpt('SAMPLES', env.SAMPLES, 40, 1, 84, problems);
   // Unset: the chart scales to the pool size. Set: a fixed minimum scale.
   const scaleMax = parseIntOpt('SCALE_MAX', env.SCALE_MAX, null, 1, 1e9, problems);
 
