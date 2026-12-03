@@ -17,7 +17,9 @@ import {
   CHART_W,
   CHART_TOP,
   CHART_BASE,
+  AXIS_LABEL_Y,
 } from '../src/render.js';
+import { drawTinyText } from '../src/font3x5.js';
 
 const config = {
   samples: 42,
@@ -210,16 +212,57 @@ test('dim dashed line marks the online count', () => {
   assert.ok(row.some((v) => v === 0), 'dashed');
 });
 
-test('chart baseline sits on the bottom content row', () => {
+test('baseline sits above the axis labels; full bar is 45px', () => {
   const fb = render(live(status(7, 5, 2)));
-  const baselineY = HEIGHT - 1 - MARGIN;
-  assert.equal(BASE + 1, baselineY);
-  assert.equal(fb.getPixel(X, baselineY), LEVEL.baseline);
-  assert.equal(fb.getPixel(WIDTH - MARGIN - 1, baselineY), LEVEL.baseline);
+  assert.equal(BASE + 1, MARGIN + AXIS_LABEL_Y - 2);
+  assert.equal(fb.getPixel(X + CHART_W - 2, BASE + 1), LEVEL.baseline);
   // a full-scale bar reaches from the baseline up to the chart top
   const full = render(live(status(14, 0, 0), [14]));
-  assert.equal(barHeight(full, newestX), 51);
+  assert.equal(barHeight(full, newestX), 45);
   assert.equal(full.getPixel(newestX, MARGIN + CHART_TOP - 1), 0);
+});
+
+// 40 samples x 30s = 20 minutes, 4px columns, chart starts 8px in.
+const cfg40 = { ...config, samples: 40 };
+const left40 = X + CHART_W - 40 * 4;
+
+test('x-axis labels read 20, 10 and 0 minutes for a 20-minute chart', () => {
+  const fb = render(live(status(7, 5, 2)), cfg40);
+  const y = MARGIN + AXIS_LABEL_Y;
+  const exp = new Framebuffer();
+  drawTinyText(exp, left40, y, '20', LEVEL.axisLabel);
+  drawTinyText(exp, left40 + 20 * 4 - 1 - 3, y, '10', LEVEL.axisLabel);
+  drawTinyText(exp, left40 + 40 * 4 - 2 - 2, y, '0', LEVEL.axisLabel);
+  assert.deepEqual(
+    region(fb, X, y, WIDTH, y + 5),
+    region(exp, X, y, WIDTH, y + 5)
+  );
+  // labels stay inside the content area and below the baseline
+  assert.ok(y + 4 <= HEIGHT - 1 - MARGIN);
+  assert.ok(region(fb, X, BASE + 2, WIDTH, y).every((v) => v === 0));
+});
+
+test('labels follow SAMPLES x POLL_INTERVAL_SECONDS', () => {
+  const fb = render(live(status(1, 1, 0)), { ...cfg40, pollIntervalSeconds: 60 });
+  const y = MARGIN + AXIS_LABEL_Y;
+  const exp = new Framebuffer();
+  drawTinyText(exp, left40, y, '40', LEVEL.axisLabel);
+  assert.deepEqual(region(fb, left40, y, left40 + 7, y + 5), region(exp, left40, y, left40 + 7, y + 5));
+});
+
+test('a failed poll is an empty slot with a gap in the baseline', () => {
+  // slots: ..., 6 (slot 37), failed (slot 38), 0 (slot 39, newest)
+  const fb = render(live(status(0, 12, 0), [6, null, 0]), cfg40);
+  const slotX = (i) => left40 + i * 4;
+  assert.ok(barHeight(fb, slotX(37) + 1) > 0, 'bar before the failure');
+  for (let dx = 0; dx < 4; dx++) {
+    assert.equal(fb.getPixel(slotX(38) + dx, BASE + 1), 0, 'baseline gap');
+    assert.equal(fb.getPixel(slotX(38) + dx, BASE), 0, 'no bar');
+  }
+  // a zero reading keeps its baseline, so it differs from a failure
+  assert.equal(fb.getPixel(slotX(39), BASE + 1), LEVEL.baseline);
+  // slots before any data keep their baseline too
+  assert.equal(fb.getPixel(slotX(0), BASE + 1), LEVEL.baseline);
 });
 
 test('no agent squares below the chart', () => {

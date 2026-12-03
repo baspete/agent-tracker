@@ -137,7 +137,7 @@ or lost its scope — issue a new one.
 | `DEVOPS_PAT`              | (required)| PAT with Agent Pools (Read)               |
 | `POLL_INTERVAL_SECONDS`   | 30        | 10..3600                                  |
 | `REQUEST_TIMEOUT_SECONDS` | 10        | 1..60                                     |
-| `SAMPLES`                 | 42        | 1..84 bars on the chart                   |
+| `SAMPLES`                 | 40        | 1..84 bars; span = `SAMPLES` x poll interval (20 min) |
 | `SCALE_MAX`               | (unset)   | Chart scale floor; unset = pool size      |
 | `BRIGHTNESS`              | 8         | Daytime master contrast, 1..15            |
 | `PIXEL_SHIFT_MINUTES`     | 5         | Burn-in: move the frame 1px this often; 0 = off |
@@ -163,9 +163,13 @@ The left side shows the busy count in large digits. On the right:
   (`-- QUEUED` if the job-requests call failed); during an error it shows
   the error (`AUTH ERROR`, `NET ERROR`, `API ERROR`) and how long ago the last
   good poll was instead
-- a bar chart of the last `SAMPLES` busy counts (newest brightest), scaled to
-  the pool size, with a dim dashed line at the online count; it runs from
-  under the header to the bottom of the display
+- a bar chart of busy counts, one slot per poll interval (newest brightest,
+  on the right), scaled to the pool size, with a dim dashed line at the
+  online count. By default it covers 20 minutes (40 slots of 30s), with tiny
+  minutes-ago labels under the axis (`20`, `10`, `0`). A failed poll leaves
+  an empty slot with a gap in the baseline, so it reads differently from a
+  busy count of zero; longer waits between retries leave one empty slot per
+  missed interval, so the time axis stays accurate
 
 In an elastic (scale-set) pool, Azure DevOps reports idle agents as
 `offline` / `Deallocated` until a job needs them. Those agents count as idle

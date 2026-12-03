@@ -1,11 +1,12 @@
 import { WIDTH, HEIGHT } from './framebuffer.js';
 import { CELL_WIDTH } from './font5x7.js';
 import { drawBigNumber } from './bigdigits.js';
+import { drawTinyText, tinyTextWidth, TINY_HEIGHT } from './font3x5.js';
 
 // Layout (relative to the content origin, which moves for pixel shift):
 //   left panel   x 0..78   large busy count, "BUSY" label
 //   divider      x 79
-//   right panel  x 86..253 header, bar chart down to the bottom row
+//   right panel  x 86..253 header, bar chart, minutes-ago labels at the bottom
 export const MARGIN = 1; // room for the +/-1px burn-in shift
 const CONTENT_W = WIDTH - 2 * MARGIN; // 254
 const LEFT_CX = 39;
@@ -14,8 +15,9 @@ export const CHART_X = 86;
 export const CHART_W = CONTENT_W - CHART_X; // 168
 const CONTENT_H = HEIGHT - 2 * MARGIN; // 62
 export const CHART_TOP = 10;
-export const CHART_BASE = CONTENT_H - 2; // 60: lowest bar row; baseline below it
-const CHART_H = CHART_BASE - CHART_TOP + 1; // 51
+export const AXIS_LABEL_Y = CONTENT_H - TINY_HEIGHT; // 57: tiny x-axis labels
+export const CHART_BASE = AXIS_LABEL_Y - 3; // 54: lowest bar row; baseline below it
+const CHART_H = CHART_BASE - CHART_TOP + 1; // 45
 
 // Grey levels (0..15) before the panel's master contrast is applied. Nothing
 // uses full 15: the numbers were too glaring at that level.
@@ -26,6 +28,7 @@ export const LEVEL = Object.freeze({
   muted: 5,
   divider: 2,
   baseline: 2,
+  axisLabel: 5,
   onlineLine: 3,
   bar: 8,
   newestBar: 11,
@@ -123,7 +126,12 @@ export function renderFrame(fb, state, config, { now = Date.now() } = {}) {
   const base = oy + CHART_BASE;
   const history = state.history;
   for (let slot = 0; slot < samples; slot++) {
+    const x = chartLeft + slot * colW;
     const hi = history.length - samples + slot;
+    // A failed poll (null) leaves an empty slot with a gap in the baseline,
+    // so it reads differently from a busy count of zero.
+    if (hi >= 0 && history[hi] === null) continue;
+    fb.fillRect(x, base + 1, colW, 1, LEVEL.baseline);
     if (hi < 0) continue;
     const h = Math.min(
       CHART_H,
@@ -131,10 +139,9 @@ export function renderFrame(fb, state, config, { now = Date.now() } = {}) {
     );
     if (h > 0) {
       const level = hi === history.length - 1 ? LEVEL.newestBar : LEVEL.bar;
-      fb.fillRect(chartLeft + slot * colW, base - h + 1, barW, h, level);
+      fb.fillRect(x, base - h + 1, barW, h, level);
     }
   }
-  fb.fillRect(chartLeft, base + 1, colW * samples, 1, LEVEL.baseline);
   if (status) {
     const lineH = Math.round((status.online / scale) * CHART_H);
     const y = base - lineH + 1;
@@ -143,6 +150,23 @@ export function renderFrame(fb, state, config, { now = Date.now() } = {}) {
     }
   }
 
+  // Minutes-ago labels: full span at the left, half in the middle, 0 at the
+  // right end (under the newest bar).
+  const spanMin = (samples * config.pollIntervalSeconds) / 60;
+  const fmt = (m) => String(Math.round(m));
+  const labelY = oy + AXIS_LABEL_Y;
+  const lastPx = chartLeft + samples * colW - 2; // newest bar's right edge
+  const midPx = chartLeft + Math.floor(samples / 2) * colW - 1;
+  const mid = fmt(spanMin / 2);
+  drawTinyText(fb, chartLeft, labelY, fmt(spanMin), LEVEL.axisLabel);
+  drawTinyText(
+    fb,
+    midPx - Math.floor(tinyTextWidth(mid) / 2),
+    labelY,
+    mid,
+    LEVEL.axisLabel
+  );
+  drawTinyText(fb, lastPx - tinyTextWidth('0') + 1, labelY, '0', LEVEL.axisLabel);
 }
 
 // Master brightness (SSD1322 master contrast, 0..15) for this moment.

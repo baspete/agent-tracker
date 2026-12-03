@@ -83,8 +83,8 @@ test('Retry-After is honoured', async () => {
   assert.equal(await t.tick(), 120_000);
 });
 
-test('history not pushed on failure and trimmed to SAMPLES', async () => {
-  const values = [1, 2, 3, 4, 5];
+test('a failed poll adds an empty (null) slot; history is trimmed to SAMPLES', async () => {
+  const values = [1, 2, 3, 4];
   let fail = false;
   const t = makeTracker({
     fetchCount: async () => {
@@ -94,15 +94,56 @@ test('history not pushed on failure and trimmed to SAMPLES', async () => {
   });
   await t.tick();
   await t.tick();
-  await t.tick();
   fail = true;
   await t.tick();
-  assert.deepEqual(t.state.history, [1, 2, 3]);
+  assert.deepEqual(t.state.history, [1, 2, null]);
   fail = false;
-  await t.tick(); // pushes 4, trims to [2,3,4]
-  await t.tick(); // pushes 5, trims to [3,4,5]
-  assert.deepEqual(t.state.history, [3, 4, 5]);
+  await t.tick(); // pushes 3, trims to [2, null, 3]
+  assert.deepEqual(t.state.history, [2, null, 3]);
+  await t.tick();
+  assert.deepEqual(t.state.history, [null, 3, 4]);
   assert.equal(t.state.lastError, null);
+});
+
+test('backoff gaps fill the missed slots with null', async () => {
+  let clock = 0;
+  let fail = false;
+  const t = createTracker({
+    config: { ...config, samples: 10 },
+    fetchStatus: async () => {
+      if (fail) throw new DevOpsError('network', 'network error');
+      return st(5);
+    },
+    display: fakeDisplay(),
+    log: spyLog(),
+    now: () => clock,
+  });
+  await t.tick(); // t=0
+  clock += 30_000;
+  fail = true;
+  await t.tick(); // t=30s, fails; next try in 30s
+  clock += 30_000;
+  await t.tick(); // t=60s, fails; next try in 60s
+  clock += 60_000;
+  fail = false;
+  await t.tick(); // t=120s: one missed slot, then the value
+  assert.deepEqual(t.state.history, [5, null, null, null, 5]);
+});
+
+test('normal poll jitter does not add slots', async () => {
+  let clock = 0;
+  const t = createTracker({
+    config: { ...config, samples: 10 },
+    fetchStatus: async () => st(1),
+    display: fakeDisplay(),
+    log: spyLog(),
+    now: () => clock,
+  });
+  for (let i = 0; i < 4; i++) {
+    await t.tick();
+    clock += 30_000 + 400; // fetch time on top of the interval
+  }
+  assert.deepEqual(t.state.history, [1, 1, 1, 1]);
 });
 
 test('value logged only on change, plus recovery line', async () => {
