@@ -15,6 +15,7 @@ import {
   MARGIN,
   CHART_X,
   CHART_W,
+  LEFT_W,
   CHART_TOP,
   CHART_BASE,
   AXIS_LABEL_Y,
@@ -148,7 +149,7 @@ test('large count is drawn at LEVEL.count with AA edges', () => {
 test('two- and three-digit counts stay inside the left panel', () => {
   for (const busy of [12, 88, 188]) {
     const fb = render(live(status(busy, 0, 0)));
-    const spill = region(fb, MARGIN + 79, 0, X, HEIGHT).filter((v) => v > 0);
+    const spill = region(fb, MARGIN + LEFT_W, 0, X, HEIGHT).filter((v) => v > 0);
     assert.equal(spill.length, 0, `busy=${busy}`);
   }
 });
@@ -228,14 +229,12 @@ const cfg40 = { ...config, samples: 40 };
 const { barW: bw40, xs: xs40 } = barLayout(40);
 const slotX = (i) => X + xs40[i];
 
-test('bars span the header width: first at its left edge, last at its right', () => {
-  assert.equal(bw40, 3);
-  assert.equal(xs40[0], 0);
+test('40 bars fit evenly: 4px bars, 1px gaps, flush with the header', () => {
+  assert.equal(CHART_W, 199);
+  assert.equal(X + CHART_W, WIDTH - MARGIN, 'chart ends at the right margin');
+  assert.equal(bw40, 4);
+  assert.deepEqual(xs40, Array.from({ length: 40 }, (_, i) => i * 5));
   assert.equal(xs40[39] + bw40, CHART_W);
-  for (let i = 1; i < 40; i++) {
-    const step = xs40[i] - xs40[i - 1];
-    assert.ok(step === 4 || step === 5, `step ${step} at ${i}`);
-  }
   // "20 ONLINE": the 5x7 "2" has ink in its first column ("1" does not)
   const fb = render(live(status(20, 0, 0), Array(40).fill(20)), cfg40);
   // full-height bars line up with both header edges: "2" and QUEUED's "D"
@@ -252,7 +251,7 @@ test('bars span the header width: first at its left edge, last at its right', ()
 });
 
 test('barLayout handles a single sample and many samples', () => {
-  assert.deepEqual(barLayout(1), { barW: CHART_W - 1, xs: [1] });
+  assert.deepEqual(barLayout(1), { barW: CHART_W, xs: [0] });
   const many = barLayout(84);
   assert.equal(many.barW, 1);
   assert.equal(many.xs[0], 0);
@@ -264,7 +263,7 @@ test('x-axis labels read 20, 10 and 0 minutes for a 20-minute chart', () => {
   const y = MARGIN + AXIS_LABEL_Y;
   const exp = new Framebuffer();
   drawTinyText(exp, X, y, '20', LEVEL.axisLabel);
-  drawTinyText(exp, X + 84 - 3, y, '10', LEVEL.axisLabel);
+  drawTinyText(exp, X + 99 - 3, y, '10', LEVEL.axisLabel);
   drawTinyText(exp, X + CHART_W - 3, y, '0', LEVEL.axisLabel);
   assert.deepEqual(
     region(fb, X - 1, y, WIDTH, y + 5),
@@ -384,5 +383,5 @@ test('nothing in the frame is drawn at full level 15', () => {
 
 test('no divider between the count and the chart', () => {
   const fb = render(live(status(7, 5, 2)));
-  assert.ok(region(fb, MARGIN + 76, 0, X, HEIGHT).every((v) => v === 0));
+  assert.ok(region(fb, MARGIN + LEFT_W, 0, X, HEIGHT).every((v) => v === 0));
 });
