@@ -77,6 +77,18 @@ export function chartScale(state, config) {
   );
 }
 
+// Bar positions across the chart width: uniform bars, with the leftover
+// pixels spread over the gaps so the first bar starts at x=0 and the last ends
+// at CHART_W - 1. Returns the bar width and each bar's x offset.
+export function barLayout(samples) {
+  const barW = Math.max(1, Math.floor(CHART_W / samples) - 1);
+  const span = CHART_W - barW;
+  const xs = Array.from({ length: samples }, (_, i) =>
+    samples === 1 ? span : Math.round((i * span) / (samples - 1))
+  );
+  return { barW, xs };
+}
+
 export function renderFrame(fb, state, config, { now = Date.now() } = {}) {
   fb.clear();
   const [dx, dy] = pixelShift(now, config.pixelShiftMinutes);
@@ -115,21 +127,20 @@ export function renderFrame(fb, state, config, { now = Date.now() } = {}) {
     drawCount(fb, queuedX, oy, queued, 'QUEUED');
   }
 
-  // Bar chart, newest on the right.
+  // Bar chart, newest on the right, spanning the full header width.
   const scale = chartScale(state, config);
   const samples = config.samples;
-  const colW = Math.max(1, Math.floor(CHART_W / samples));
-  const barW = Math.max(1, colW - 1);
-  const chartLeft = X + CHART_W - colW * samples;
+  const { barW, xs } = barLayout(samples);
   const base = oy + CHART_BASE;
   const history = state.history;
   for (let slot = 0; slot < samples; slot++) {
-    const x = chartLeft + slot * colW;
+    const x = X + xs[slot];
+    const slotEnd = X + (slot + 1 < samples ? xs[slot + 1] : CHART_W);
     const hi = history.length - samples + slot;
     // A failed poll (null) leaves an empty slot with a gap in the baseline,
     // so it reads differently from a busy count of zero.
     if (hi >= 0 && history[hi] === null) continue;
-    fb.fillRect(x, base + 1, colW, 1, LEVEL.baseline);
+    fb.fillRect(x, base + 1, slotEnd - x, 1, LEVEL.baseline);
     if (hi < 0) continue;
     const h = Math.min(
       CHART_H,
@@ -143,28 +154,21 @@ export function renderFrame(fb, state, config, { now = Date.now() } = {}) {
   if (status) {
     const lineH = Math.round((status.online / scale) * CHART_H);
     const y = base - lineH + 1;
-    for (let x = chartLeft; x < chartLeft + colW * samples; x += 4) {
+    for (let x = X; x < X + CHART_W; x += 4) {
       fb.fillRect(x, y, 2, 1, LEVEL.onlineLine);
     }
   }
 
-  // Minutes-ago labels: full span at the left, half in the middle, 0 at the
-  // right end (under the newest bar).
+  // Minutes-ago labels: full span flush left, half centred, 0 flush right
+  // (under the newest bar).
   const spanMin = (samples * config.pollIntervalSeconds) / 60;
   const fmt = (m) => String(Math.round(m));
   const labelY = oy + AXIS_LABEL_Y;
-  const lastPx = chartLeft + samples * colW - 2; // newest bar's right edge
-  const midPx = chartLeft + Math.floor(samples / 2) * colW - 1;
   const mid = fmt(spanMin / 2);
-  drawTinyText(fb, chartLeft, labelY, fmt(spanMin), LEVEL.axisLabel);
-  drawTinyText(
-    fb,
-    midPx - Math.floor(tinyTextWidth(mid) / 2),
-    labelY,
-    mid,
-    LEVEL.axisLabel
-  );
-  drawTinyText(fb, lastPx - tinyTextWidth('0') + 1, labelY, '0', LEVEL.axisLabel);
+  const midX = X + Math.round((CHART_W - 1) / 2);
+  drawTinyText(fb, X, labelY, fmt(spanMin), LEVEL.axisLabel);
+  drawTinyText(fb, midX - Math.floor(tinyTextWidth(mid) / 2), labelY, mid, LEVEL.axisLabel);
+  drawTinyText(fb, X + CHART_W - tinyTextWidth('0'), labelY, '0', LEVEL.axisLabel);
 }
 
 // Master brightness (SSD1322 master contrast, 0..15) for this moment.

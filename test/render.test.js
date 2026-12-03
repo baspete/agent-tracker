@@ -18,6 +18,7 @@ import {
   CHART_TOP,
   CHART_BASE,
   AXIS_LABEL_Y,
+  barLayout,
 } from '../src/render.js';
 import { drawTinyText } from '../src/font3x5.js';
 
@@ -222,20 +223,52 @@ test('baseline sits above the axis labels; full bar is 45px', () => {
   assert.equal(full.getPixel(newestX, MARGIN + CHART_TOP - 1), 0);
 });
 
-// 40 samples x 30s = 20 minutes, 4px columns, chart starts 8px in.
+// 40 samples x 30s = 20 minutes, spread across the full chart width.
 const cfg40 = { ...config, samples: 40 };
-const left40 = X + CHART_W - 40 * 4;
+const { barW: bw40, xs: xs40 } = barLayout(40);
+const slotX = (i) => X + xs40[i];
+
+test('bars span the header width: first at its left edge, last at its right', () => {
+  assert.equal(bw40, 3);
+  assert.equal(xs40[0], 0);
+  assert.equal(xs40[39] + bw40, CHART_W);
+  for (let i = 1; i < 40; i++) {
+    const step = xs40[i] - xs40[i - 1];
+    assert.ok(step === 4 || step === 5, `step ${step} at ${i}`);
+  }
+  // "20 ONLINE": the 5x7 "2" has ink in its first column ("1" does not)
+  const fb = render(live(status(20, 0, 0), Array(40).fill(20)), cfg40);
+  // full-height bars line up with both header edges: "2" and QUEUED's "D"
+  assert.ok(fb.getPixel(X, BASE) > 0);
+  assert.ok(fb.getPixel(X + CHART_W - 1, BASE) > 0);
+  assert.equal(fb.getPixel(X - 1, BASE), 0);
+  assert.equal(fb.getPixel(X + CHART_W, BASE), 0);
+  // header text occupies the same span
+  const head = region(fb, X - 6, MARGIN, X + CHART_W + 1, MARGIN + 7);
+  const cols = (x) => region(fb, x, MARGIN, x + 1, MARGIN + 7).some((v) => v > 0);
+  assert.ok(head.some((v) => v > 0));
+  assert.ok(cols(X) && cols(X + CHART_W - 1));
+  assert.ok(!cols(X - 1) && !cols(X + CHART_W));
+});
+
+test('barLayout handles a single sample and many samples', () => {
+  assert.deepEqual(barLayout(1), { barW: CHART_W - 1, xs: [1] });
+  const many = barLayout(84);
+  assert.equal(many.barW, 1);
+  assert.equal(many.xs[0], 0);
+  assert.equal(many.xs[83] + many.barW, CHART_W);
+});
 
 test('x-axis labels read 20, 10 and 0 minutes for a 20-minute chart', () => {
   const fb = render(live(status(7, 5, 2)), cfg40);
   const y = MARGIN + AXIS_LABEL_Y;
   const exp = new Framebuffer();
-  drawTinyText(exp, left40, y, '20', LEVEL.axisLabel);
-  drawTinyText(exp, left40 + 20 * 4 - 1 - 3, y, '10', LEVEL.axisLabel);
-  drawTinyText(exp, left40 + 40 * 4 - 2 - 2, y, '0', LEVEL.axisLabel);
+  drawTinyText(exp, X, y, '20', LEVEL.axisLabel);
+  drawTinyText(exp, X + 84 - 3, y, '10', LEVEL.axisLabel);
+  drawTinyText(exp, X + CHART_W - 3, y, '0', LEVEL.axisLabel);
   assert.deepEqual(
-    region(fb, X, y, WIDTH, y + 5),
-    region(exp, X, y, WIDTH, y + 5)
+    region(fb, X - 1, y, WIDTH, y + 5),
+    region(exp, X - 1, y, WIDTH, y + 5)
   );
   // labels stay inside the content area and below the baseline
   assert.ok(y + 4 <= HEIGHT - 1 - MARGIN);
@@ -246,18 +279,17 @@ test('labels follow SAMPLES x POLL_INTERVAL_SECONDS', () => {
   const fb = render(live(status(1, 1, 0)), { ...cfg40, pollIntervalSeconds: 60 });
   const y = MARGIN + AXIS_LABEL_Y;
   const exp = new Framebuffer();
-  drawTinyText(exp, left40, y, '40', LEVEL.axisLabel);
-  assert.deepEqual(region(fb, left40, y, left40 + 7, y + 5), region(exp, left40, y, left40 + 7, y + 5));
+  drawTinyText(exp, X, y, '40', LEVEL.axisLabel);
+  assert.deepEqual(region(fb, X, y, X + 7, y + 5), region(exp, X, y, X + 7, y + 5));
 });
 
 test('a failed poll is an empty slot with a gap in the baseline', () => {
   // slots: ..., 6 (slot 37), failed (slot 38), 0 (slot 39, newest)
   const fb = render(live(status(0, 12, 0), [6, null, 0]), cfg40);
-  const slotX = (i) => left40 + i * 4;
   assert.ok(barHeight(fb, slotX(37) + 1) > 0, 'bar before the failure');
-  for (let dx = 0; dx < 4; dx++) {
-    assert.equal(fb.getPixel(slotX(38) + dx, BASE + 1), 0, 'baseline gap');
-    assert.equal(fb.getPixel(slotX(38) + dx, BASE), 0, 'no bar');
+  for (let x = slotX(38); x < slotX(39); x++) {
+    assert.equal(fb.getPixel(x, BASE + 1), 0, 'baseline gap');
+    assert.equal(fb.getPixel(x, BASE), 0, 'no bar');
   }
   // a zero reading keeps its baseline, so it differs from a failure
   assert.equal(fb.getPixel(slotX(39), BASE + 1), LEVEL.baseline);
